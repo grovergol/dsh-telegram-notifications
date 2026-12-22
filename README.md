@@ -71,6 +71,8 @@ To use a group or topic, add the bot to the group, send a message there, and re-
 
 In the Web UI, each chat has a paper-plane button in the composer's left tool row. It opens a menu with four switches and one action:
 
+![Telegram per-chat menu in the chat composer](docs/telegram-menu.png)
+
 | Control | What it does |
 | --- | --- |
 | **Enable notifications** | Master switch. Off means this chat sends nothing automatically. |
