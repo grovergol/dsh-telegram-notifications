@@ -1,0 +1,51 @@
+{
+  "name": "dsh-telegram-files",
+  "version": "1.2.0",
+  "description": "Per-chat Telegram delivery for DeepSeek Harness: choose notifications, a round summary, APK files, and screenshots for each chat.",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "src",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "telegram",
+    "android",
+    "apk",
+    "notifications"
+  ],
+  "license": "MIT",
+  "author": "grovergol",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/grovergol/dsh-telegram-notifications.git"
+  },
+  "homepage": "https://github.com/grovergol/dsh-telegram-notifications#readme",
+  "bugs": {
+    "url": "https://github.com/grovergol/dsh-telegram-notifications/issues"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  }
+}

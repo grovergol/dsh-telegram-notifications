@@ -1,0 +1,4 @@
+- insert:
+    - id: telegram-files
+      name: dsh-telegram-files
+      config: {}

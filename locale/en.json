@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Telegram notifications",
+    "description": "Per-chat Telegram delivery for DeepSeek Harness. A paper-plane button in each conversation opens a dropdown that turns notifications, a round summary, APK delivery, and image attachments on or off for that chat, and includes a Send now action. Reports are rich messages with headings, lists, and tables, and every message starts with the workspace and chat name. A new chat starts silent; enable the switches per chat. One-time setup: create a bot with @BotFather, press Start in its chat, then ask the assistant to set up Telegram with the token. The token is stored in the harness credential store, never in the repository. Files and images are sent to Telegram's servers when the switches are on. Disabling the bundle stops delivery and removes the button."
+  }
+}
