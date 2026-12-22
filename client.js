@@ -388,6 +388,197 @@ window.__ModuleLoader__.load({
         placedMenu)
     }
 
+    const settingsCss = `
+      .dsh-tgn-root { color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 20px; max-width: 640px; padding: 4px 0 24px; }
+      .dsh-tgn-title { font-size: 20px; font-weight: 600; margin: 0 0 6px; }
+      .dsh-tgn-desc { color: var(--dsw-alias-label-secondary); margin: 0 0 20px; }
+      .dsh-tgn-card { background: var(--dsw-alias-bg-layer-1); border: 1px solid var(--dsw-alias-border-l1); border-radius: 12px; padding: 16px; }
+      .dsh-tgn-status { display: flex; align-items: center; gap: 8px; padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--dsw-alias-border-l1); color: var(--dsw-alias-label-secondary); }
+      .dsh-tgn-status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dsw-alias-state-idle-primary); flex: none; }
+      .dsh-tgn-status[data-state="ok"] { color: var(--dsw-alias-label-primary); }
+      .dsh-tgn-status[data-state="ok"] .dsh-tgn-status-dot { background: var(--dsw-alias-state-success-primary); }
+      .dsh-tgn-status[data-state="partial"] .dsh-tgn-status-dot { background: var(--dsw-alias-state-warn-primary); }
+      .dsh-tgn-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+      .dsh-tgn-label { font-weight: 600; }
+      .dsh-tgn-input { width: 100%; box-sizing: border-box; height: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font: inherit; outline: none; }
+      .dsh-tgn-input::placeholder { color: var(--dsw-alias-label-secondary); opacity: 0.8; }
+      .dsh-tgn-input:focus { border-color: var(--dsw-alias-brand-primary); }
+      .dsh-tgn-help { color: var(--dsw-alias-label-secondary); font-size: 11px; line-height: 16px; }
+      .dsh-tgn-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+      .dsh-tgn-button { height: 34px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--dsw-alias-border-l2); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+      .dsh-tgn-button[data-primary="true"] { background: var(--dsw-alias-brand-primary); border-color: var(--dsw-alias-brand-primary); color: var(--dsw-alias-bg-base); }
+      .dsh-tgn-button:hover:not(:disabled), .dsh-tgn-button:focus-visible:not(:disabled) { filter: brightness(1.08); outline: none; }
+      .dsh-tgn-button:disabled { opacity: 0.5; cursor: default; }
+      .dsh-tgn-note { border-radius: 8px; padding: 8px 10px; background: var(--dsw-alias-bg-layer-2); font-size: 12px; line-height: 18px; margin-top: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+      .dsh-tgn-error { color: var(--dsw-alias-state-error-primary); }
+    `
+
+    /**
+     * A compact paper-plane glyph for the Settings navigation.
+     * @param props - size and active state from the slot owner.
+     * @returns the icon element.
+     */
+    function TelegramSettingsIcon(props) {
+      const size = typeof props?.size === 'number' ? props.size : 16
+      return h('svg', {
+        width: size, height: size, viewBox: '0 0 36 36', fill: 'none',
+        'aria-hidden': true,
+        style: { display: 'block', color: props?.active ? 'var(--dsw-alias-brand-primary)' : 'currentColor' },
+      },
+      h('path', { d: 'M30.5 5.5 L5.5 17.2 L15.2 20.6 Z', fill: 'currentColor' }),
+      h('path', { d: 'M30.5 5.5 L15.2 20.6 L18.4 29.5 L22.2 21.9 Z', fill: 'currentColor', opacity: 0.68 }))
+    }
+
+    /**
+     * Settings page where the bot token and chat id are entered without editing files.
+     * @returns the section element.
+     */
+    function TelegramSettingsSection() {
+      const [state, setState] = React.useState({ loading: true, tokenConfigured: false, chatId: '', configured: false })
+      const [token, setToken] = React.useState('')
+      const [chatId, setChatId] = React.useState('')
+      const [busy, setBusy] = React.useState('')
+      const [notice, setNotice] = React.useState(null)
+
+      const load = React.useCallback(() => {
+        let cancelled = false
+        fetch('/telegram-files/account', { headers: { accept: 'application/json' } })
+          .then((response) => {
+            if (!response.ok) throw new Error(`HTTP ${response.status}`)
+            return response.json()
+          })
+          .then((payload) => {
+            if (cancelled) return
+            const nextChatId = typeof payload?.chatId === 'string' ? payload.chatId : ''
+            setState({
+              loading: false,
+              tokenConfigured: payload?.tokenConfigured === true,
+              chatId: nextChatId,
+              configured: payload?.configured === true,
+            })
+            setChatId(nextChatId)
+          })
+          .catch((error) => {
+            if (cancelled) return
+            setState(previous => ({ ...previous, loading: false }))
+            setNotice({ ok: false, text: `Could not load Telegram settings: ${error instanceof Error ? error.message : String(error)}` })
+          })
+        return () => { cancelled = true }
+      }, [])
+
+      React.useEffect(load, [load])
+
+      const save = () => {
+        if (busy !== '') return
+        setBusy('save')
+        setNotice(null)
+        fetch('/telegram-files/account', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ token: token.trim(), chatId: chatId.trim() }),
+        })
+          .then(async (response) => {
+            const payload = await response.json().catch(() => undefined)
+            if (!response.ok || payload === undefined || payload?.ok !== true) {
+              throw new Error(payload?.message ?? (payload?.error ?? `HTTP ${response.status}`))
+            }
+            return payload
+          })
+          .then((payload) => {
+            const nextChatId = typeof payload.chatId === 'string' ? payload.chatId : chatId
+            setToken('')
+            setChatId(nextChatId)
+            setState({
+              loading: false,
+              tokenConfigured: payload.tokenConfigured !== false,
+              chatId: nextChatId,
+              configured: payload.tokenConfigured !== false && nextChatId.length > 0,
+            })
+            setNotice({ ok: true, text: payload.message ?? 'Saved.' })
+          })
+          .catch((error) => setNotice({ ok: false, text: error instanceof Error ? error.message : String(error) }))
+          .finally(() => setBusy(''))
+      }
+
+      const test = () => {
+        if (busy !== '' || !state.configured) return
+        setBusy('test')
+        setNotice(null)
+        fetch('/telegram-files/test', { method: 'POST' })
+          .then(async (response) => {
+            const payload = await response.json().catch(() => undefined)
+            if (!response.ok || payload === undefined || payload?.ok !== true) {
+              throw new Error(payload?.message ?? (payload?.error ?? `HTTP ${response.status}`))
+            }
+            return payload
+          })
+          .then((payload) => setNotice({ ok: true, text: payload.message ?? 'Test report sent.' }))
+          .catch((error) => setNotice({ ok: false, text: error instanceof Error ? error.message : String(error) }))
+          .finally(() => setBusy(''))
+      }
+
+      const stateName = state.loading ? 'loading' : state.configured ? 'ok' : state.tokenConfigured ? 'partial' : 'off'
+      const statusText = state.loading
+        ? 'Loading…'
+        : state.configured
+          ? `Connected to chat ${state.chatId}.`
+          : state.tokenConfigured
+            ? 'Token saved. Press Start in the bot chat, then save again to detect the chat.'
+            : 'Not connected yet.'
+
+      return h('div', { className: 'dsh-tgn-root' },
+        h('style', null, settingsCss),
+        h('h2', { className: 'dsh-tgn-title' }, 'Telegram'),
+        h('p', { className: 'dsh-tgn-desc' }, 'Send task summaries, Android builds, and screenshots to a Telegram chat.'),
+        h('div', { className: 'dsh-tgn-card' },
+          h('div', { className: 'dsh-tgn-status', 'data-state': stateName },
+            h('span', { className: 'dsh-tgn-status-dot', 'aria-hidden': true }),
+            h('span', null, statusText)),
+          h('div', { className: 'dsh-tgn-field' },
+            h('label', { className: 'dsh-tgn-label', htmlFor: 'dsh-tgn-token' }, 'Bot token'),
+            h('input', {
+              id: 'dsh-tgn-token',
+              className: 'dsh-tgn-input',
+              type: 'password',
+              autoComplete: 'off',
+              spellCheck: false,
+              value: token,
+              placeholder: state.tokenConfigured ? 'Token saved — enter a new token to replace it' : 'Paste the token from @BotFather',
+              onChange: event => setToken(event.target.value),
+            }),
+            h('div', { className: 'dsh-tgn-help' }, 'Create a bot with @BotFather, press Start in its chat, then paste the token here. It is stored in the harness credential store.')),
+          h('div', { className: 'dsh-tgn-field' },
+            h('label', { className: 'dsh-tgn-label', htmlFor: 'dsh-tgn-chat' }, 'Chat id'),
+            h('input', {
+              id: 'dsh-tgn-chat',
+              className: 'dsh-tgn-input',
+              type: 'text',
+              autoComplete: 'off',
+              spellCheck: false,
+              value: chatId,
+              placeholder: 'Detected automatically after pressing Start',
+              onChange: event => setChatId(event.target.value),
+            }),
+            h('div', { className: 'dsh-tgn-help' }, 'Leave empty to detect the chat from recent bot messages, or enter a numeric id (negative for groups).')),
+          h('div', { className: 'dsh-tgn-actions' },
+            h('button', {
+              type: 'button',
+              className: 'dsh-tgn-button',
+              'data-primary': 'true',
+              disabled: busy !== '' || state.loading,
+              onClick: save,
+            }, busy === 'save' ? 'Saving…' : 'Save'),
+            h('button', {
+              type: 'button',
+              className: 'dsh-tgn-button',
+              disabled: busy !== '' || !state.configured,
+              onClick: test,
+            }, busy === 'test' ? 'Sending…' : 'Send test report')),
+          notice !== null
+            ? h('div', { className: notice.ok ? 'dsh-tgn-note' : 'dsh-tgn-note dsh-tgn-error' }, notice.text)
+            : null))
+    }
+
     return {
       inject: ['slots'],
       apply(ctx) {
@@ -397,6 +588,16 @@ window.__ModuleLoader__.load({
           order: 20,
           label: () => 'Telegram',
         }, TelegramButton))
+        ctx.slots.inject('settings.section', () => ctx.slots.register({
+          name: 'settings.section',
+          id: 'telegram',
+          order: 30,
+          label: () => 'Telegram',
+        }, TelegramSettingsSection))
+        ctx.slots.inject('settings.section.icon', () => ctx.slots.register({
+          name: 'settings.section.icon',
+          id: 'telegram',
+        }, TelegramSettingsIcon))
       },
     }
   },

@@ -1,10 +1,17 @@
 /** Same-origin HTTP routes that back the per-chat settings dropdown. */
+import { resolveToken, saveAccount } from './setup.js'
 
 /** Path the client half reads and writes settings on. */
 export const SETTINGS_PATH = '/telegram-files/settings'
 
 /** Path that triggers one immediate delivery. */
 export const SEND_PATH = '/telegram-files/send'
+
+/** Path the Settings dialog reads and writes the bot account on. */
+export const ACCOUNT_PATH = '/telegram-files/account'
+
+/** Path that sends a sample report from the Settings dialog. */
+export const TEST_PATH = '/telegram-files/test'
 
 /** Largest accepted request body. */
 const BODY_LIMIT = 64 * 1024
@@ -70,7 +77,7 @@ async function readJsonBody(req) {
  * @returns a mutable record whose `status` reports the registration outcome.
  */
 export function registerSettingsRoute(options) {
-  const { ctx, config, log, store, sendNow } = options
+  const { ctx, config, log, store, sendNow, client, target, sender } = options
   const state = { status: 'waiting for the web server' }
 
   const settingsHandler = async (req, res) => {
@@ -146,8 +153,91 @@ export function registerSettingsRoute(options) {
     }
   }
 
+  const accountHandler = async (req, res) => {
+    try {
+      const method = req.method ?? 'GET'
+      if (method === 'GET' || method === 'HEAD') {
+        const token = await resolveToken(ctx, config.tokenEnv)
+        const targetState = target !== undefined ? await target.read() : { chatId: '' }
+        const chatId = config.chatId || targetState.chatId || ''
+        sendJson(res, 200, {
+          tokenConfigured: token !== undefined,
+          chatId,
+          configured: token !== undefined && chatId.length > 0,
+        })
+        return
+      }
+      if (method === 'POST') {
+        let body
+        try {
+          body = await readJsonBody(req)
+        } catch {
+          sendJson(res, 400, { error: 'body must be JSON' })
+          return
+        }
+        if (typeof client?.getMe !== 'function') {
+          sendJson(res, 500, { error: 'Telegram client is unavailable' })
+          return
+        }
+        const result = await saveAccount({
+          ctx,
+          config,
+          log,
+          client,
+          target,
+          token: typeof body?.token === 'string' ? body.token : undefined,
+          chatId: typeof body?.chatId === 'string' ? body.chatId : undefined,
+        })
+        sendJson(res, result.ok ? 200 : 400, result)
+        return
+      }
+      sendJson(res, 405, { error: 'method not allowed' })
+    } catch (error) {
+      log.warn(`account route failed: ${error instanceof Error ? error.message : String(error)}`)
+      try {
+        sendJson(res, 500, { error: 'internal error' })
+      } catch {
+        // The response may already be closed.
+      }
+    }
+  }
+
+  const testHandler = async (req, res) => {
+    try {
+      if ((req.method ?? 'GET') !== 'POST') {
+        sendJson(res, 405, { error: 'method not allowed' })
+        return
+      }
+      if (!sender || typeof sender.sendReport !== 'function') {
+        sendJson(res, 500, { error: 'Telegram sender is unavailable' })
+        return
+      }
+      const sample = [
+        '# Telegram settings',
+        '*DeepSeek Harness*',
+        '',
+        '**Delivery works.** This is how a report will look.',
+        '',
+        '| File | Size |',
+        '|:-----|-----:|',
+        '| `app-release.apk` | 12.4 MB |',
+        '',
+        '> Quotes, **bold**, and `code` keep their formatting.',
+      ].join('\n')
+      await sender.sendReport(sample)
+      sendJson(res, 200, { ok: true, message: 'Test report sent to the configured chat.' })
+    } catch (error) {
+      log.warn(`test route failed: ${error instanceof Error ? error.message : String(error)}`)
+      try {
+        sendJson(res, 409, { ok: false, message: error instanceof Error ? error.message : String(error) })
+      } catch {
+        // The response may already be closed.
+      }
+    }
+  }
+
   /**
-   * Claim both paths inside the injected context.
+   * Claim all paths inside the injected context.
    * @param scoped - context that owns the web server.
    */
   const mount = (scoped) => {
@@ -173,7 +263,7 @@ export function registerSettingsRoute(options) {
     }
 
     /**
-     * Try to claim both paths, retrying while a reloaded instance settles.
+     * Try to claim all paths, retrying while a reloaded instance settles.
      * @param attemptIndex - index into the retry schedule.
      */
     const attempt = (attemptIndex) => {
@@ -181,6 +271,8 @@ export function registerSettingsRoute(options) {
       try {
         disposers.push(webServer.register({ kind: 'exact', path: SETTINGS_PATH, handler: settingsHandler }))
         disposers.push(webServer.register({ kind: 'exact', path: SEND_PATH, handler: sendHandler }))
+        disposers.push(webServer.register({ kind: 'exact', path: ACCOUNT_PATH, handler: accountHandler }))
+        disposers.push(webServer.register({ kind: 'exact', path: TEST_PATH, handler: testHandler }))
         state.status = 'registered'
       } catch (error) {
         release()

@@ -94,6 +94,19 @@ Answer
 The build is ready to install.
 ```
 
+### Settings dialog
+
+Open **Settings** from the sidebar and choose **Telegram**. The page is also available with the paper-plane icon in the Settings navigation.
+
+- Paste your bot token from **@BotFather** and press **Save**. The token is saved directly in the harness credential store; it is never written to a file you have to edit.
+- The **Chat id** field is optional. Leave it empty and the plugin detects the most recent chat that messaged the bot. You can also enter a numeric id (negative for a group).
+- If no chat has talked to the bot yet, the token is saved and the page tells you to press **Start** in the bot chat, then save again.
+- **Send test report** sends a formatted sample, including a table, to the configured chat.
+- Saving replaces the stored token if you enter a new one. After saving, the page reports the connected chat and bot username.
+- The existing chat id is shown in the field; changing it stores the new target in the plugin state and profile configuration.
+
+This is the no-file-editing alternative to asking the assistant to set up Telegram.
+
 ### Send now
 
 **Send now** is a manual push for a live chat. It reads the chat's last round from the session log, so it works after a plugin reload:

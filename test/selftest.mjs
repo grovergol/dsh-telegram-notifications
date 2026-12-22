@@ -446,6 +446,24 @@ async function callRoute(route, method, url, body) {
 const prefsHarness = createHarness({ chatId: '424242', token: '123:selftest-token' })
 const settingsRoute = prefsHarness.routes.get('/telegram-files/settings')
 check('the settings route is registered', settingsRoute !== undefined)
+const accountRoute = prefsHarness.routes.get('/telegram-files/account')
+const testRoute = prefsHarness.routes.get('/telegram-files/test')
+check('the account route is registered', accountRoute !== undefined)
+check('the settings test route is registered', testRoute !== undefined)
+const accountBefore = await callRoute(accountRoute, 'GET', '/telegram-files/account')
+check(
+  'the settings page reports the chat without exposing the token',
+  accountBefore.json?.configured === true && accountBefore.json?.tokenConfigured === true && accountBefore.json?.token === undefined,
+  JSON.stringify(accountBefore.json),
+)
+const accountSaved = await callRoute(accountRoute, 'POST', '/telegram-files/account', { token: '555:new-token', chatId: '424242' })
+check(
+  'the settings page saves the bot token',
+  accountSaved.status === 200 && accountSaved.json?.ok === true && prefsHarness.saved.credentials.get('TELEGRAM_BOT_TOKEN') === '555:new-token',
+  JSON.stringify(accountSaved.json),
+)
+const accountTest = await callRoute(testRoute, 'POST', '/telegram-files/test')
+check('the settings page sends a test report', accountTest.status === 200 && accountTest.json?.ok === true, JSON.stringify(accountTest.json))
 const prefSession = { id: 'session-prefs', title: 'Build the mobile app', header: { cwd: workspace } }
 const prefEmit = (type, data, time = Date.now()) => prefsHarness.handlers.get('session/event')(prefSession, { type, data, time, seq: 1 })
 const getSettings = async (session) => (await callRoute(settingsRoute, 'GET', `/telegram-files/settings?session=${session}`)).json

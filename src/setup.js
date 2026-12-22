@@ -117,6 +117,127 @@ async function findLatestChat(client, token) {
 }
 
 /**
+ * Save the bot token and chat id from the Settings page.
+ *
+ * Unlike {@link runSetup}, this stores the token as soon as it is verified even
+ * when no chat has talked to the bot yet, so the Settings form does not lose the
+ * token while the user presses Start in Telegram.
+ * @param options - context, configuration, logger, Bot API client, target store, and form values.
+ * @returns a structured result for the Settings page.
+ */
+export async function saveAccount(options) {
+  const { ctx, config, log, client, target, token: suppliedToken, chatId: suppliedChatId } = options
+  const tokenEnv = assertTokenEnv(config.tokenEnv)
+  const supplied = typeof suppliedToken === 'string' ? suppliedToken.trim() : ''
+  const token = supplied.length > 0 ? supplied : await resolveToken(ctx, tokenEnv)
+  if (token === undefined) {
+    return { ok: false, message: 'Enter a bot token from @BotFather.', tokenConfigured: false, chatId: config.chatId }
+  }
+
+  let me
+  try {
+    me = await withRetry(() => client.getMe(token), { attempts: 2 })
+  } catch (error) {
+    return {
+      ok: false,
+      message: `The token could not be verified (${error instanceof Error ? error.message : String(error)}). Check that it was copied completely from @BotFather.`,
+      tokenConfigured: false,
+      chatId: config.chatId,
+    }
+  }
+  const username = typeof me?.username === 'string' ? me.username : undefined
+
+  const notes = []
+  if (supplied.length > 0) {
+    try {
+      const stored = await storeToken(ctx, tokenEnv, token)
+      if (!stored) {
+        return {
+          ok: false,
+          message: 'No credential store is available, so the token could not be saved.',
+          tokenConfigured: false,
+          chatId: config.chatId,
+        }
+      }
+      notes.push('Token saved in the harness credential store.')
+    } catch (error) {
+      return {
+        ok: false,
+        message: `The token could not be saved (${error instanceof Error ? error.message : String(error)}).`,
+        tokenConfigured: false,
+        chatId: config.chatId,
+      }
+    }
+  } else {
+    notes.push('Token already configured.')
+  }
+
+  const targetState = target !== undefined ? await target.read() : { chatId: '' }
+  let chatId = typeof suppliedChatId === 'string' ? suppliedChatId.trim() : ''
+  let detected = false
+  if (chatId.length === 0) chatId = config.chatId || targetState.chatId || ''
+  if (chatId.length === 0) {
+    const chat = await findLatestChat(client, token)
+    if (chat !== undefined) {
+      chatId = chat.id
+      detected = true
+    }
+  }
+  if (chatId.length === 0) {
+    const link = username === undefined ? 'the bot' : `https://t.me/${username}`
+    return {
+      ok: true,
+      message: `Bot ${username === undefined ? '' : `@${username} `}verified and token saved. Open ${link}, press Start, then save again (or enter the chat id).`.replace(/\s+/g, ' ').trim(),
+      tokenConfigured: true,
+      chatId: '',
+      botUsername: username,
+    }
+  }
+
+  let confirmationNote = 'The confirmation message was sent.'
+  try {
+    await withRetry(() => client.sendMessage(token, {
+      chatId,
+      text: 'DeepSeek Harness connected. Finished tasks will deliver their files to this chat.',
+      threadId: config.messageThreadId,
+    }), { attempts: 2 })
+  } catch (error) {
+    confirmationNote = `The confirmation message failed (${error instanceof Error ? error.message : String(error)}), so the chat id is probably wrong.`
+  }
+
+  if (detected) notes.push(`Chat ${chatId} was detected from the bot's recent updates.`)
+  if (target !== undefined) {
+    try {
+      await target.write({ chatId })
+      notes.push('Chat id saved in the plugin state.')
+    } catch (error) {
+      notes.push(`Chat id could not be stored locally (${error instanceof Error ? error.message : String(error)}).`)
+    }
+  }
+  if (chatId !== config.chatId) {
+    try {
+      const saved = await saveChatId(ctx, chatId)
+      notes.push(saved
+        ? 'Chat id saved to the plugin configuration.'
+        : 'Chat id could not be saved to the plugin configuration.')
+    } catch (error) {
+      notes.push(`Chat id could not be saved (${error instanceof Error ? error.message : String(error)}); set chatId in the plugin configuration.`)
+    }
+  }
+  // Keep this running instance usable immediately, even before any reload.
+  config.chatId = chatId
+
+  log.info(`settings verified bot ${username ?? 'unknown'} for chat ${chatId}`)
+  return {
+    ok: true,
+    message: [`Bot ${username === undefined ? 'verified' : `@${username} verified`} for chat ${chatId}.`, confirmationNote, ...notes].join(' '),
+    tokenConfigured: true,
+    chatId,
+    botUsername: username,
+  }
+}
+
+/**
  * Verify a bot token and chat, store both, and confirm delivery in the chat.
  * @param options - context, configuration, logger, and raw tool arguments.
  * @returns a model-facing report of what was verified and saved.

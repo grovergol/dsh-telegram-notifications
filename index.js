@@ -708,7 +708,7 @@ export function apply(ctx, rawConfig) {
 
   let routeState = { status: 'not attempted' }
   try {
-    routeState = registerSettingsRoute({ ctx, config, log, store, sendNow })
+    routeState = registerSettingsRoute({ ctx, config, log, store, sendNow, client, target, sender })
   } catch (error) {
     routeState = { status: `failed: ${describeError(error)}` }
     warnOnce('route-registration', `The per-chat settings route could not be registered: ${describeError(error)}`)
